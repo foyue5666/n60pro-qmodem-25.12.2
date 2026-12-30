@@ -17,7 +17,6 @@ jobs:
       - name: Download and extract ImmortalWrt 25.12.2 SDK
         run: |
           BASE_URL="https://downloads.immortalwrt.org/releases/25.12.2/targets/mediatek/filogic"
-          # 自动抓取 25.12.2 filogic 目录下最新的 sdk 压缩包（兼容 .tar.zst / .tar.xz）
           SDK_FILE=$(curl -fsSL "$BASE_URL/" | grep -oE 'immortalwrt-sdk-25\.12\.2-mediatek-filogic[^"]+\.tar\.(zst|xz)' | head -n 1)
           echo "Downloading: $SDK_FILE"
           wget -q "$BASE_URL/$SDK_FILE" -O "$SDK_FILE"
@@ -39,6 +38,7 @@ jobs:
 
           cat >> .config << 'EOF'
           CONFIG_PACKAGE_luci-app-qmodem-next=m
+          CONFIG_PACKAGE_luci-i18n-qmodem-next-zh-cn=m
           CONFIG_PACKAGE_qmodem=m
           CONFIG_PACKAGE_tom_modem=m
           CONFIG_PACKAGE_ubus-at-daemon=m
@@ -49,18 +49,31 @@ jobs:
           EOF
           make defconfig
 
-      - name: Compile QModem packages
+      - name: Compile QModem and QMI kernel modules
         working-directory: sdk
         run: |
+          for pkg in package/feeds/qmodem/*qmi_wwan*; do
+            if [ -e "$pkg" ]; then
+              echo "Compiling QMI kmod: $pkg"
+              make "$pkg/compile" V=s -j$(nproc)
+            fi
+          done
           make package/feeds/qmodem/luci-app-qmodem-next/compile V=s -j$(nproc)
           make package/feeds/qmodem/qmodem/compile V=s -j$(nproc)
           make package/feeds/qmodem/qmodem-smsd/compile V=s -j$(nproc) || true
 
-      - name: Collect APK artifacts
+      - name: Collect APK artifacts (userspace + kmods)
         run: |
           mkdir -p output
-          find sdk/bin/packages -name "*.apk" | grep -E "qmodem|tom_modem|ubus-at-daemon|qmi_wwan" | xargs -r -I{} cp {} output/
+          # 用户态包（含 qmodem feed 全部产物）
+          find sdk/bin/packages -path "*/qmodem/*.apk" -exec cp -n {} output/ \;
+          find sdk/bin/packages -name "*.apk" | grep -E "qmodem|tom_modem|ubus-at-daemon|ndisc6|rdisc6|rdnssd|traceroute6" | xargs -r -I{} cp -n {} output/
+          # 内核模块（在 bin/targets 下）
+          find sdk/bin/targets -name "kmod-qmi_wwan_*.apk" -exec cp -n {} output/ \;
+          echo "=== Output APKs ==="
           ls -lh output/
+          echo "=== Verify QMI kmods present ==="
+          ls -lh output/kmod-qmi_wwan_f*.apk output/kmod-qmi_wwan_q*.apk output/kmod-qmi_wwan_s*.apk
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
