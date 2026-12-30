@@ -37,13 +37,15 @@ jobs:
           ./scripts/feeds install -a -p qmodem
           ./scripts/feeds install -a
 
-          # 只勾选我们需要的包（推荐使用新版纯 JS 界面 luci-app-qmodem-next，不要与旧版 luci-app-qmodem 同装）
           cat >> .config << 'EOF'
           CONFIG_PACKAGE_luci-app-qmodem-next=m
           CONFIG_PACKAGE_qmodem=m
           CONFIG_PACKAGE_tom_modem=m
           CONFIG_PACKAGE_ubus-at-daemon=m
           CONFIG_PACKAGE_qmodem-smsd=m
+          CONFIG_PACKAGE_kmod-qmi_wwan_f=m
+          CONFIG_PACKAGE_kmod-qmi_wwan_q=m
+          CONFIG_PACKAGE_kmod-qmi_wwan_s=m
           EOF
           make defconfig
 
@@ -57,7 +59,7 @@ jobs:
       - name: Collect APK artifacts
         run: |
           mkdir -p output
-          find sdk/bin/packages -name "*.apk" | grep -E "qmodem|tom_modem|ubus-at-daemon" | xargs -r -I{} cp {} output/
+          find sdk/bin/packages -name "*.apk" | grep -E "qmodem|tom_modem|ubus-at-daemon|qmi_wwan" | xargs -r -I{} cp {} output/
           ls -lh output/
 
       - name: Upload Artifact
